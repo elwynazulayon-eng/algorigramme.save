@@ -23,11 +23,17 @@ main{flex:1;display:flex;min-height:0}
 #stage{flex:1;position:relative;min-width:0}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:default}
 #ed{position:absolute;display:none;background:var(--bg);color:var(--c);border:1px solid var(--b);font:15px 'Share Tech Mono',Consolas,'Courier New',monospace;text-align:center;resize:none;padding:6px;border-radius:3px;z-index:5}
+#simbar{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(13,13,13,.96);border:1px solid var(--b);border-radius:4px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;z-index:6}
+#simbar[hidden]{display:none}
+#simT{font:600 18px 'EB Garamond',Garamond,Georgia,serif}
+#simB{display:flex;gap:8px;flex-wrap:wrap}
+#simB .go{background:var(--b);border-color:var(--b)}
+#simH{font-size:12px;opacity:.7;white-space:nowrap;overflow-x:auto}
 @media(max-width:720px){main{flex-direction:column}#pal{width:auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--b2)}#pal button{min-width:84px}#pal p{display:none}}
 </style></head><body>
 <header>
 <h1>Algorigramme<small>elwyn.raw</small></h1>
-<button id="bEx">Exemple</button><button id="bFit">Recentrer</button><button id="bClr">Tout effacer</button><button id="bPng" class="go">Exporter en PNG</button>
+<button id="bSim">▶ Simuler</button><button id="bEx">Exemple</button><button id="bFit">Recentrer</button><button id="bClr">Tout effacer</button><button id="bPng" class="go">Exporter en PNG</button>
 </header>
 <main>
 <nav id="pal" aria-label="Formes">
@@ -39,11 +45,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 <button data-t="end" title="Fin d’un programme"><svg viewBox="0 0 44 26"><rect x="3" y="5" width="38" height="16" rx="8"/></svg>Fin</button>
 <p>Glisser : déplacer<br>Points bleus : relier<br>(visez le point<br>d’arrivée, même<br>sur la même forme)<br>Double-clic : texte<br>Suppr : effacer<br>Molette : zoom</p>
 </nav>
-<div id="stage"><canvas id="cv"></canvas><textarea id="ed" aria-label="Texte"></textarea></div>
+<div id="stage"><canvas id="cv"></canvas><textarea id="ed" aria-label="Texte"></textarea><div id="simbar" hidden><div id="simT"></div><div id="simB"></div><div id="simH"></div></div></div>
 </main>
 <script>
 const $=s=>document.querySelector(s),cv=$('#cv'),cx=cv.getContext('2d'),ed=$('#ed');
-let hov=null,S={nodes:[],edges:[],id:1},V={x:0,y:0,k:1},sel=null,selE=null,drag=null,tgt=null,edT=null,fresh=true;
+let SIM=null,simTm=null,hov=null,S={nodes:[],edges:[],id:1},V={x:0,y:0,k:1},sel=null,selE=null,drag=null,tgt=null,edT=null,fresh=true;
 try{const j=localStorage.getItem('erw-algo');if(j){S=JSON.parse(j);fresh=false}}catch(e){}
 S.nodes.forEach(n=>{if(n.t=='loop')n.t='proc'});
 const save=()=>{try{localStorage.setItem('erw-algo',JSON.stringify(S))}catch(e){}};
@@ -54,7 +60,7 @@ const LIGHT={bg:'#f0ede6',fill:'#ffffff',st:'#0a2a6e',tx:'#0d0d0d',ln:'#0a2a6e',
 const nd=id=>S.nodes.find(n=>n.id==id);
 function mk(t,x,y,text){const n={id:S.id++,t,x,y,w:SZ[t][0],h:SZ[t][1],text:text??LB[t]};S.nodes.push(n);return n}
 function lk(a,b,l,fs,ts){S.edges.push({from:a.id,to:b.id,label:l||'',fs,ts})}
-function example(){S={nodes:[],edges:[],id:1};sel=selE=null;
+function example(){if(SIM)simStop();S={nodes:[],edges:[],id:1};sel=selE=null;
  const a=mk('start',0,0),q=mk('proc',0,110,'Instruction à ne pas répéter'),c=mk('dec',0,250,'Gris ?'),d=mk('proc',-240,250,'tatata'),f=mk('end',-240,380);
  lk(a,q);lk(q,c);lk(c,d,'Oui');lk(c,c,'Non',1,0);lk(d,f);save();fit()}
 const DV=[[0,-1],[1,0],[0,1],[-1,0]];
@@ -83,16 +89,16 @@ function wrap(c,t,mw){const o=[];t.split('\n').forEach(par=>{let ln='';par.split
 function draw(c,th,exp){
  c.lineJoin='round';c.font='15px "Share Tech Mono",Consolas,"Courier New",monospace';c.textAlign='center';c.textBaseline='middle';
  S.nodes.forEach(n=>{n._L=wrap(c,n.text||'',n.t=='dec'?n.w*.52:n.t=='io'?n.w-56:n.t=='sub'?n.w-60:n.w-30);n.h=Math.max(SZ[n.t][1],n._L.length*19+(n.t=='dec'?56:24))});
- S.edges.forEach(e=>{const p=path(e);if(!p)return;const on=!exp&&e===selE;
-  c.strokeStyle=on?'#f0ede6':th.ln;c.fillStyle=c.strokeStyle;c.lineWidth=on?3:2;
+ S.edges.forEach(e=>{const p=path(e);if(!p)return;const on=!exp&&e===selE,tr=!exp&&SIM&&SIM.eh.includes(e);
+  c.strokeStyle=on?'#f0ede6':tr?'#7aa7ff':th.ln;c.fillStyle=c.strokeStyle;c.lineWidth=on||tr?3:2;
   c.beginPath();p.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));c.stroke();
   const q=p[p.length-1],r=p[p.length-2],a=Math.atan2(q[1]-r[1],q[0]-r[0]);
   c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(q[0]-12*Math.cos(a-.4),q[1]-12*Math.sin(a-.4));c.lineTo(q[0]-12*Math.cos(a+.4),q[1]-12*Math.sin(a+.4));c.closePath();c.fill();
   if(e.label){const m=lblPos(e);c.font='13px "Share Tech Mono",Consolas,"Courier New",monospace';const w=c.measureText(e.label).width+12;
    c.fillStyle=th.bg;c.fillRect(m[0]-w/2,m[1]-10,w,20);c.fillStyle=th.ac;c.fillText(e.label,m[0],m[1]+1);c.font='15px "Share Tech Mono",Consolas,"Courier New",monospace'}});
- S.nodes.forEach(n=>{const term=n.t=='start'||n.t=='end',on=!exp&&n.id==sel;shape(c,n);
-  c.fillStyle=term?'#0448b5':th.fill;c.fill();
-  c.strokeStyle=on?'#f0ede6':(!exp&&tgt==n.id)?'#7aa7ff':th.st;c.lineWidth=on||tgt==n.id&&!exp?3:2;c.stroke();
+ S.nodes.forEach(n=>{const term=n.t=='start'||n.t=='end',on=!exp&&n.id==sel,cur=!exp&&SIM&&SIM.cur==n.id,vis=!exp&&SIM&&SIM.hist.includes(n.id);shape(c,n);if(cur){c.shadowColor='#7aa7ff';c.shadowBlur=26}
+  c.fillStyle=cur||term?'#0448b5':th.fill;c.fill();
+  c.strokeStyle=on||cur?'#f0ede6':(vis||!exp&&tgt==n.id)?'#7aa7ff':th.st;c.lineWidth=on||cur||vis||tgt==n.id&&!exp?3:2;c.stroke();c.shadowBlur=0;
   c.fillStyle=term?'#f0ede6':th.tx;const L=n._L;L.forEach((s,i)=>c.fillText(s,n.x,n.y-(L.length-1)*9.5+i*19+1))})}
 function render(){const r=$('#stage').getBoundingClientRect(),d=devicePixelRatio||1;
  if(cv.width!=Math.round(r.width*d)||cv.height!=Math.round(r.height*d)){cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
@@ -134,7 +140,7 @@ cv.onpointerup=e=>{if(!drag)return;if(drag.t=='link'){const t=nodeAt(drag.p);
 cv.ondblclick=e=>{const p=W(e),n=nodeAt(p);if(n)return edit(n,false);const x=edgeAt(p);if(x)edit(x,true)};
 cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k=Math.max(.3,Math.min(2.5,V.k*(e.deltaY<0?1.1:1/1.1)));
  V.x=mx-(mx-V.x)*k/V.k;V.y=my-(my-V.y)*k/V.k;V.k=k;render()};
-addEventListener('keydown',e=>{if(edT)return;if(e.key=='Delete'||e.key=='Backspace'){
+addEventListener('keydown',e=>{if(edT||SIM)return;if(e.key=='Delete'||e.key=='Backspace'){
  if(sel){S.nodes=S.nodes.filter(n=>n.id!=sel);S.edges=S.edges.filter(x=>x.from!=sel&&x.to!=sel);sel=null}
  else if(selE){S.edges=S.edges.filter(x=>x!==selE);selE=null}else return;save();render()}});
 document.querySelectorAll('#pal button').forEach(b=>b.onclick=()=>{const r=cv.getBoundingClientRect(),j=(S.nodes.length%6)*20;
@@ -145,7 +151,7 @@ function fit(){if(!S.nodes.length){V={x:0,y:0,k:1};return render()}
  V.k=k;V.x=r.width/2-(a+c)/2*k;V.y=r.height/2-(b+d)/2*k;render()}
 $('#bFit').onclick=fit;
 $('#bEx').onclick=()=>{if(!S.nodes.length||confirm('Remplacer le schéma actuel par l’exemple ?'))example()};
-$('#bClr').onclick=()=>{if(S.nodes.length&&confirm('Tout effacer ?')){S={nodes:[],edges:[],id:1};sel=selE=null;save();render()}};
+$('#bClr').onclick=()=>{if(S.nodes.length&&confirm('Tout effacer ?')){simStop();S={nodes:[],edges:[],id:1};sel=selE=null;save();render()}};
 $('#bPng').onclick=()=>{if(!S.nodes.length)return;
  let a=1e9,b=1e9,c=-1e9,d=-1e9;S.nodes.forEach(n=>{a=Math.min(a,n.x-n.w/2);c=Math.max(c,n.x+n.w/2);b=Math.min(b,n.y-n.h/2);d=Math.max(d,n.y+n.h/2)});
  const pad=90,sc=2,w=c-a+pad*2,h=d-b+pad*2,o=document.createElement('canvas');o.width=Math.round(w*sc);o.height=Math.round(h*sc);
@@ -153,6 +159,40 @@ $('#bPng').onclick=()=>{if(!S.nodes.length)return;
  g.setTransform(sc,0,0,sc,(pad-a)*sc,(pad-b)*sc);draw(g,LIGHT,true);
  g.setTransform(sc,0,0,sc,0,0);g.font='12px "Share Tech Mono",Consolas,"Courier New",monospace';g.textAlign='right';g.fillStyle='rgba(10,42,110,.55)';g.fillText('elwyn.raw',w-14,h-12);
  o.toBlob(bl=>{const u=URL.createObjectURL(bl),l=document.createElement('a');l.href=u;l.download='algorigramme.png';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)})};
+const TY={start:'Début',end:'Fin',proc:'Instruction',dec:'Question',io:'Entrée / sortie',sub:'Sous-programme'};
+const outs=n=>S.edges.filter(e=>e.from==n.id&&nd(e.to));
+const lab=n=>(n.text||LB[n.t]||'').replace(/\n/g,' ');
+function simStop(){clearInterval(simTm);SIM=null;$('#simbar').hidden=true;render()}
+function simStart(){clearInterval(simTm);closeEd(false);sel=selE=null;
+ const st=S.nodes.find(n=>n.t=='start'&&!S.edges.some(e=>e.to==n.id))||S.nodes.find(n=>n.t=='start');
+ SIM=st?{cur:st.id,hist:[st.id],eh:[],auto:false}:{err:'Ajoutez une forme « Début » pour lancer la simulation.',hist:[],eh:[]};
+ if(st)fit();simUI();render()}
+function simGo(e){if(!SIM||SIM.err)return;
+ if(SIM.hist.length>=500){SIM.auto=false;SIM.warn=true;clearInterval(simTm);return simUI()}
+ SIM.eh.push(e);SIM.cur=e.to;SIM.hist.push(e.to);
+ const n=nd(e.to),r=cv.getBoundingClientRect(),X=V.x+n.x*V.k,Y=V.y+n.y*V.k;
+ if(X<60||X>r.width-60||Y<60||Y>r.height-170){V.x=r.width/2-n.x*V.k;V.y=(r.height-120)/2-n.y*V.k}
+ simUI();render()}
+function simBack(){if(!SIM||SIM.hist.length<2)return;clearInterval(simTm);SIM.auto=false;SIM.warn=false;SIM.hist.pop();SIM.eh.pop();SIM.cur=SIM.hist[SIM.hist.length-1];simUI();render()}
+function simTick(){if(!SIM||!SIM.auto){clearInterval(simTm);return}const o=outs(nd(SIM.cur));if(o.length==1)simGo(o[0]);else{SIM.auto=false;clearInterval(simTm);simUI()}}
+function simAuto(){clearInterval(simTm);SIM.auto=!SIM.auto;if(SIM.auto)simTm=setInterval(simTick,800);simUI()}
+function simUI(){const b=$('#simbar'),T=$('#simT'),B=$('#simB'),H=$('#simH');b.hidden=false;B.innerHTML='';
+ const btn=(t,f,c)=>{const x=document.createElement('button');x.textContent=t;x.onclick=f;if(c)x.className=c;B.appendChild(x);return x};
+ if(SIM.err){T.textContent=SIM.err;H.textContent='';btn('Fermer',simStop);return}
+ const n=nd(SIM.cur),o=outs(n);
+ T.textContent='Étape '+SIM.hist.length+' · '+TY[n.t]+' : '+lab(n);
+ H.textContent=SIM.hist.map((id,i)=>{const e=SIM.eh[i-1];return(e&&e.label?'('+e.label+') ':'')+lab(nd(id))}).join(' → ');H.scrollLeft=H.scrollWidth;
+ if(n.t=='end')T.textContent+=' — fin de l’algorithme.';
+ else if(!o.length)T.textContent+=' — aucune flèche ne part d’ici.';
+ else if(o.length==1){btn('Suivant ▶',()=>simGo(o[0]),'go').focus();btn(SIM.auto?'⏸ Pause':'⏵ Lecture auto',simAuto)}
+ else{T.textContent+=' — choisissez :';o.forEach((e,i)=>btn((i+1)+' · '+(e.label||'→ '+lab(nd(e.to))),()=>simGo(e),'go'))}
+ if(SIM.warn)T.textContent+=' (500 étapes atteintes : boucle infinie ?)';
+ if(SIM.hist.length>1)btn('◀ Reculer',simBack);btn('↺ Recommencer',simStart);btn('✕ Quitter',simStop)}
+addEventListener('keydown',e=>{if(!SIM||SIM.err||edT)return;const n=nd(SIM.cur),o=outs(n),bt=e.target.tagName=='BUTTON';
+ if(e.key=='Escape')simStop();
+ else if(/^[1-9]$/.test(e.key)&&o.length>1&&o[e.key-1])simGo(o[e.key-1]);
+ else if(!bt&&o.length==1&&(e.key==' '||e.key=='Enter'||e.key=='ArrowRight')){e.preventDefault();simGo(o[0])}});
+$('#bSim').onclick=simStart;
 addEventListener('resize',render);
 (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>{if(fresh)example();else fit()});
 </script></body></html>
