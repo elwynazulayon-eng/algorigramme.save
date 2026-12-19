@@ -55,7 +55,7 @@ textarea{font:inherit;padding:12px;border:1px solid var(--bd);border-radius:10px
 </style>
 </head>
 <body>
-<header><h1>Family <b>OS</b></h1><button class="who" id="who"></button></header>
+<header><h1>Family <b>OS</b> <small style="font-size:11px;color:var(--tx2);font-weight:400">v6</small></h1><button class="who" id="who"></button></header>
 <nav class="tabs"><button class="tab on" data-v="Courses">Courses</button><button class="tab" data-v="Stock">Stock</button><button class="tab" data-v="Range">Rangement</button><button class="tab" data-v="Rec">Recettes</button></nav>
 <main>
 <div id="vCourses">
@@ -92,6 +92,11 @@ const $ = s => document.querySelector(s);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let items = [], who = localStorage.getItem('who') || '';
 
+function toast(m){
+  let b = document.getElementById('okFix');
+  if(!b){ document.body.insertAdjacentHTML('beforeend', '<div id="okFix" style="position:fixed;left:12px;right:12px;top:12px;z-index:98;background:#16A36A;color:#fff;border-radius:10px;padding:12px 14px;font-size:14px;display:none"></div>'); b = document.getElementById('okFix'); }
+  b.textContent = m; b.style.display = 'block'; clearTimeout(b._t); b._t = setTimeout(() => b.style.display = 'none', 3500);
+}
 let errTimer;
 function showErr(e){
   if(!e) return;                                   // on n'efface plus l'erreur en silence
@@ -273,7 +278,7 @@ SB.channel('items').on('postgres_changes', { event: '*', schema: 'public', table
 
 <script>
 // ================= STOCK & RANGEMENT =================
-let shelves = [], stock = [], prop = {}, lastP = null, finishing = false;
+let openPl = {}, shelves = [], stock = [], prop = {}, lastP = null, finishing = false;
 
 // Le produit scanné (nom + catégories) est mémorisé pour deviner sa conservation
 const _lookup = lookup; lookup = async c => (lastP = await _lookup(c));
@@ -325,6 +330,7 @@ function show(v, noload){
   if(v !== 'Courses' && !noload) loadStock();
 }
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => show(t.dataset.v));
+document.addEventListener('toggle', e => { if(e.target.dataset && e.target.dataset.pl) openPl[e.target.dataset.pl] = e.target.open; }, true);
 
 // ---------- Onglet Stock ----------
 let itemRow = s => `<div class="row"><div class="n"><span>${esc(s.name)}</span></div>
@@ -382,7 +388,7 @@ function renderRange(){
   h += `</div><h2>Mes étagères</h2>`;
   for(const place of ['placard', 'frigo']){
     const shs = shelves.filter(x => x.place === place);
-    h += `<div class="card" style="margin-bottom:10px"><details ${shs.length ? '' : 'open'}><summary>${place === 'placard' ? 'Placard' : 'Réfrigérateur'} · ${shs.length} étagère(s)</summary>
+    h += `<div class="card" style="margin-bottom:10px"><details data-pl="${place}" ${openPl[place] === false ? '' : 'open'}><summary>${place === 'placard' ? 'Placard' : 'Réfrigérateur'} · ${shs.length} étagère(s)</summary>
       ${shs.map(sh => `<div class="row"><div class="n"><span>${esc(sh.name)}</span><small>${zoneLabel[sh.zone]}${sh.width_cm ? ` · ${sh.width_cm}×${sh.depth_cm || '?'}×${sh.height_cm || '?'} cm` : ''}</small></div><button class="x" data-delshelf="${sh.id}">×</button></div>`).join('')}
       ${shelfForm(place)}</details></div>`;
   }
@@ -431,8 +437,10 @@ document.addEventListener('click', async e => {
     const pc = t.dataset.addshelf, v = id => { const el = document.getElementById(id + '-' + pc); return el ? el.value.trim() : ''; };
     const n = shelves.filter(x => x.place === pc).length + 1;
     const num = x => x ? Number(x) : null;
-    const r = await SB.from('storage_shelves').insert({ place: pc, name: v('n') || (pc === 'frigo' && v('z') && v('z') !== 'etagere' ? zoneLabel[v('z')] : 'Étagère ' + n), zone: v('z') || 'etagere', position: n, width_cm: num(v('w')), depth_cm: num(v('d')), height_cm: num(v('h')) });
-    showErr(r.error); loadStock();
+    const r = await SB.from('storage_shelves').insert({ place: pc, name: v('n') || (pc === 'frigo' && v('z') && v('z') !== 'etagere' ? zoneLabel[v('z')] : 'Étagère ' + n), zone: v('z') || 'etagere', position: n, width_cm: num(v('w')), depth_cm: num(v('d')), height_cm: num(v('h')) }).select();
+    showErr(r.error);
+    if(!r.error) toast(r.data && r.data.length ? `✓ Étagère « ${r.data[0].name} » enregistrée` : '⚠ Rien n\'a été enregistré (autorisation ?)');
+    loadStock();
   }
 });
 document.addEventListener('change', e => { if(e.target.dataset && e.target.dataset.prop) prop[e.target.dataset.prop] = e.target.value || null; });
